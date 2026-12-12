@@ -6,7 +6,7 @@ io-ph includes a REST API built with FastAPI (`src/io_ph/api.py`). It serves the
 
 ```bash
 pip install -e '.[api]'
-io-ph serve-api --host 127.0.0.1 --port 8000
+io-ph --missing zero serve-api --host 127.0.0.1 --port 8000
 ```
 
 Open `http://127.0.0.1:8000/docs` for interactive documentation generated from the code, where every endpoint can be tried in the browser.

@@ -24,15 +24,15 @@ One row per source file in `data/raw/psa`. Built by `build/raw.py: file_manifest
 
 ## raw_cells
 
-Every non-empty cell of every sheet of every spreadsheet, exactly as stored. Built by `build/raw.py: raw_cells`; roles added by the pipeline from `build/parse.py`. Any sheet can be rebuilt from this table (tested in `tests/test_store.py`).
+Every non-empty cell of every sheet of every spreadsheet, exactly as stored. Built by `build/raw.py: raw_cells`; roles added by the pipeline from `build/parse.py`. Any sheet can be rebuilt from this table (tested in `tests/test_store.py`), and a second, independent reading verifies the visible cells with the limitations described in the [storage method](../methods/lossless-storage.md) (`tests/test_raw_fidelity.py`).
 
 | Column | Meaning |
 | --- | --- |
 | `file`, `sheet_index`, `sheet_name` | where the cell is |
 | `row`, `col` | 1-based coordinates |
-| `value_type` | `number`, `text`, `bool` or `date` |
-| `number` | the stored number (64-bit float), empty for text |
-| `text` | the stored text, exactly as written, empty for numbers |
+| `value_type` | `number`, `text`, `error` (an Excel error value such as `#REF!`), `bool` or `date`; the current files hold only `number`, `text` and `error` |
+| `number` | the stored number (64-bit float); 1 or 0 for `bool`, the Excel serial number for `date`; empty for `text` and `error` |
+| `text` | the stored text, exactly as written (leading zeros included); the error value for `error` (`#REF!`), "True" or "False" for `bool`, the ISO date for `date`; empty for numbers |
 | `table_id` | the interpreted table this sheet belongs to (empty if none) |
 | `role` | how the cell was used: `value`, `row_item`, `col_item`, `title`, `corner`, `separator`, `residue`; or `classification`, `not_interpreted`, `sheet_not_interpreted` for sheets that are not tables |
 
@@ -96,16 +96,16 @@ Every row item and column item of every table. Built by `build/registers.py: ite
 
 ## values
 
-One row per non-empty cell at a crossing of a row item and a column item. Built by `build/parse.py`.
+One row per non-empty, non-separator cell at a crossing of a row item and a column item. Built by `build/parse.py`.
 
 | Column | Meaning |
 | --- | --- |
 | `table_id`, `row_pos`, `col_pos` | table and item positions |
 | `value` | the number (empty when the cell holds text) |
-| `value_text` | text printed in a number position, for example "-" |
+| `value_text` | non-separator text printed in a number position, for example `#VALUE!` |
 | `src_row`, `src_col` | the raw cell it came from |
 
-A blank cell has no row here; PSA's notes say a blank means zero, and the block accessors of `Table` read it that way.
+A blank cell has no row here. A single dash is retained in the raw separator layer and reattached to the query table at item crossings. Numeric blocks preserve missing observations unless the caller explicitly selects `missing="zero"`; this never fills error or other text cells.
 
 ## sectors
 

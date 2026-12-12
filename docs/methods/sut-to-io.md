@@ -33,13 +33,13 @@ Models A and C need as many products as industries and an invertible make matrix
 
 ```python
 import io_ph
-db = io_ph.open()
+db = io_ph.open(missing="zero")
 s = db.sut(2018)              # V, U, final demand, imports, value added
 s.product_balance()           # supply minus use for each product: about zero
 d = s.to_io("D")              # equals db.transactions(2018)
 a = s.to_io("A")              # product by product; a.meta["negative_cells"] > 0
 ```
 
-From the command line: `io-ph get 2018 sut-io --model B -o b2018.csv`, or `io-ph get 1994 sut-io --model B`.
+From the command line: `io-ph --missing zero get 2018 sut-io --model B -o b2018.csv`, or `io-ph --missing zero get 1994 sut-io --model B`.
 
 The 2018 supply and use tables can also be summed into the groups of a time series that includes 2018: `db.series([2006, 2018]).sut(2018)`.

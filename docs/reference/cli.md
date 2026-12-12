@@ -15,9 +15,13 @@ Usage: io-ph [OPTIONS] COMMAND [ARGS]...
   series.
 
 Options:
-  --store DIRECTORY  Folder of the parquet store (default: data/processed).
-  --version          Show the version and exit.
-  -h, --help         Show this message and exit.
+  --store DIRECTORY          Folder of the parquet store (default:
+                             data/processed).
+  --missing [preserve|zero]  Numeric policy: zero assumes published
+                             blanks/dashes are structural zeros; errors stay
+                             missing.  [default: preserve]
+  --version                  Show the version and exit.
+  -h, --help                 Show this message and exit.
 
 Commands:
   build         Read the PSA source files and write the parquet store.
@@ -242,8 +246,8 @@ Options:
 Usage: io-ph series-table [OPTIONS] YEARS YEAR
                           {transactions|coefficients|inverse}
 
-  One year of a stitched series, e.g. `io-ph series-table 1994,2006,2018 2006
-  inverse`.
+  One year of a stitched series, e.g. `io-ph --missing zero series-table
+  1994,2006,2018 2006 inverse`.
 
 Options:
   --rule [strict|tolerant]        strict: exact sums of whole sectors; tolerant:

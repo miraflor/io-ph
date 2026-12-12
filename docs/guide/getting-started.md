@@ -52,9 +52,9 @@ Install the `excel` or `build` extra before exporting XLSX files.
 
 ```bash
 io-ph get 2018 transactions -o tt2018.xlsx           # published, as printed
-io-ph get 2018 coefficients -o a2018.csv             # computed from the transactions
-io-ph get 2006 inverse --source published -o l2006.csv
-io-ph get 2018 sut-io --model D -o d2018.csv         # from the supply and use tables
+io-ph --missing zero get 2018 coefficients -o a2018.csv             # computed from the transactions
+io-ph --missing zero get 2006 inverse --source published -o l2006.csv
+io-ph --missing zero get 2018 sut-io --model D -o d2018.csv         # from the supply and use tables
 io-ph get 2000 transactions --level 11 --million     # converted to million pesos
 ```
 
@@ -62,7 +62,7 @@ The same in Python:
 
 ```python
 import io_ph
-db = io_ph.open()
+db = io_ph.open(missing="zero")
 t = db.transactions(2018)            # a Table
 t.Z                                  # intermediate block (sector by sector)
 t.F                                  # final demand and totals, as printed
@@ -78,8 +78,8 @@ t.meta["warnings"]                   # known issues of this table
 ```bash
 io-ph frontier                                   # what each series length allows
 io-ph groups 1994,2000,2006,2018 --rule tolerant # the groups
-io-ph series 1994,2000,2006,2018 --rule tolerant -o out/series
-io-ph panel 1994,2000,2006,2018 total_output --rule tolerant
+io-ph --missing zero series 1994,2000,2006,2018 --rule tolerant -o out/series
+io-ph --missing zero panel 1994,2000,2006,2018 total_output --rule tolerant
 ```
 
 The `series` command writes one folder with the groups, the mapping from every published sector to its group, the transaction table, coefficients and inverse of every year, panels of the main measures, and a `series.json` description. See [the time series guide](time-series.md).

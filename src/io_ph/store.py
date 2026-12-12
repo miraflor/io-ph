@@ -3,7 +3,7 @@
 Typical use::
 
     import io_ph
-    db = io_ph.open()                                   # reads data/processed
+    db = io_ph.open(missing="zero")                                   # reads data/processed
     t  = db.transactions(2018)                          # 240 x 240 published table
     a  = db.coefficients(2018)                          # computed from t
     l  = db.inverse(2018, source="published")           # as PSA printed it
@@ -30,7 +30,7 @@ import pandas as pd
 
 from . import config
 from .build.specs import FINEST_LEVEL
-from .matrices import SUT, Table, coefficients, leontief
+from .matrices import SUT, Table, coefficients, leontief, validate_missing
 
 #: Kinds a user can ask for, with the table kind they read.
 FLOW_KINDS = {"total": "transactions", "domestic": "transactions_domestic", "imports": "imports_matrix"}
@@ -39,7 +39,9 @@ FLOW_KINDS = {"total": "transactions", "domestic": "transactions_domestic", "imp
 class Database:
     """Read access to the parquet store written by ``io-ph build``."""
 
-    def __init__(self, path: str | Path | None = None):
+    def __init__(self, path: str | Path | None = None, *, missing: str = "preserve"):
+        self.missing = validate_missing(missing)
+        self._dash_by_table = None
         self.path = Path(path) if path else config.processed_dir()
         if not (self.path / "tables.parquet").exists():
             raise FileNotFoundError(
@@ -77,7 +79,17 @@ class Database:
     @property
     def issues(self) -> pd.DataFrame:
         """Issue register: known problems in the published data."""
-        return self._load("issues")
+        issues = self._load("issues")
+        legacy = (issues.issue_id.eq("2018-coefficient-errors") &
+                  issues.handling.str.contains("they read as 0", regex=False, na=False))
+        if legacy.any():
+            # Compatibility with the contributed pre-policy parquet store; a rebuild
+            # writes the corrected issue text directly.
+            issues = issues.copy()
+            issues.loc[legacy, "handling"] = ("Kept as error text with no number; published blocks retain NaN "
+                                              "even under the explicit zero policy. The computed coefficients "
+                                              "depend on the separate transaction-table dash convention.")
+        return issues
 
     @property
     def checks(self) -> pd.DataFrame:
@@ -147,7 +159,8 @@ class Database:
         it = self.items[self.items.table_id == tid]
         meta = {"table_id": tid, "source": "published", **{k: reg[k] for k in (
             "year", "level", "kind", "unit", "to_million", "flows", "row_axis", "col_axis",
-            "stated_basis", "stated_method", "notes", "title", "file")}}
+            "stated_basis", "stated_method", "notes", "title", "file")},
+                "missing_policy": self.missing}
         meta["year"], meta["level"] = int(meta["year"]), int(meta["level"])
         meta["to_million"] = None if pd.isna(meta["to_million"]) else float(meta["to_million"])
         meta["warnings"] = self.warnings_for(tid)
@@ -161,7 +174,37 @@ class Database:
             for d in (rows, cols):
                 m = (d.role == "sector") & (d.label.fillna("") == "")
                 d.loc[m, "label"] = d.loc[m, "position"].astype(int).map(by_pos).fillna("")
-        return Table.from_long(meta, rows, cols, self._values(tid))
+        return Table.from_long(meta, rows, cols, self._values_with_dashes(tid, rows, cols))
+
+    def _values_with_dashes(self, tid, rows, cols):
+        """Expose lone dash markers at item crossings, not drawing lines outside the grid.
+
+        The raw layer keeps these as separators. Join coordinates to item positions here
+        rather than rewriting the archival or interpreted parquet tables.
+        """
+        values = self._values(tid)
+        if self._dash_by_table is None:
+            marks = pd.read_parquet(self.path / "raw_cells.parquet",
+                                    columns=["table_id", "row", "col", "text"],
+                                    filters=[("role", "==", "separator"), ("value_type", "==", "text")])
+            marks = marks[marks.text.fillna("").str.strip().eq("-") & marks.table_id.ne("")]
+            self._dash_by_table = dict(tuple(marks.groupby("table_id", sort=False)))
+        marks = self._dash_by_table.get(tid)
+        if marks is None or marks.empty:
+            return values
+        r = rows.set_index("src_index")["position"]
+        c = cols.set_index("src_index")["position"]
+        extra = marks.assign(row_pos=marks.row.map(r), col_pos=marks.col.map(c)).dropna(subset=["row_pos", "col_pos"])
+        if extra.empty:
+            return values
+        extra = extra.rename(columns={"row": "src_row", "col": "src_col", "text": "value_text"})
+        extra["row_pos"] = extra.row_pos.astype(int)
+        extra["col_pos"] = extra.col_pos.astype(int)
+        extra["value"] = np.nan
+        keys = ["row_pos", "col_pos"]
+        extra = extra.merge(values[keys], on=keys, how="left", indicator=True, validate="one_to_one")
+        extra = extra.loc[extra._merge.eq("left_only"), values.columns].copy()
+        return pd.concat([values, extra], ignore_index=True) if len(extra) else values
 
     def warnings_for(self, table_id: str) -> list[str]:
         """Descriptions of the issues registered for a table or for its whole year."""
@@ -211,27 +254,30 @@ class Database:
             sup, use = self.table(2018, "supply", 240), self.table(2018, "use", 240)
             V = sup.Z.T                                   # industries x products
             imp_cols = sup.cols[(sup.cols.role != "sector") & (sup.cols.concept.isin(["imports_goods", "imports_services"]))]
-            imports = sup.data.loc[sup.sector_rows["key"].values, imp_cols["key"].values].fillna(0).sum(axis=1)
+            imports = sup.numeric(sup.sector_rows["key"].values, imp_cols["key"].values).sum(axis=1, skipna=False)
         elif year == 1994:
             mk, use = self.table(1994, "make", 59), self.table(1994, "use_commodity_by_industry", 59)
             V = mk.Z                                       # already industries x commodities
             sup = mk
             ic = use.cols[(use.cols.role != "sector") & (use.cols.concept == "imports")]
-            imports = (use.data.loc[use.sector_rows["key"].values, ic["key"].values].fillna(0).sum(axis=1)
+            imports = (use.numeric(use.sector_rows["key"].values, ic["key"].values).sum(axis=1, skipna=False)
                        * ic["sign"].iloc[0])
         else:
             raise KeyError(f"No supply and use tables for {year}; they exist for 2018 (240) and 1994 (59, make and use).")
         fdc = use.cols[(use.cols.role != "sector") & (use.cols.item_role == "component") & (~use.cols.concept.str.startswith("imports"))]
-        fd = use.data.loc[use.sector_rows["key"].values, fdc["key"].values].fillna(0)
+        fd = use.numeric(use.sector_rows["key"].values, fdc["key"].values)
         fd.columns = list(fdc["concept"])
         var = use.rows[(use.rows.role != "sector") & (use.rows.item_role == "component") & (use.rows.concept != "imported_inputs")]
-        va = use.data.loc[var["key"].values, use.sector_cols["key"].values].fillna(0)
+        va = use.numeric(var["key"].values, use.sector_cols["key"].values)
         va.index = list(var["concept"])
+        for name, block in {"V": V, "U": use.Z, "final demand": fd, "imports": imports, "value added": va}.items():
+            if not np.isfinite(block.to_numpy(dtype=float)).all():
+                raise ValueError(f"{year} SUT {name} contains missing or invalid values; inspect source cells or explicitly choose missing=\"zero\" for blanks/dashes")
         prod = pd.DataFrame({"code": use.sector_rows["code"].values, "name": use.sector_rows["label"].values})
         ind = pd.DataFrame({"code": use.sector_cols["code"].values,
                             "name": (use.sector_cols["label"].values if year == 2018 else use.sector_rows["label"].values)})
         meta = {"table_id": f"{year}_sut", "year": year, "level": int(use.meta["level"]), "unit": use.meta["unit"],
-                "to_million": use.meta["to_million"], "source": "published",
+                "to_million": use.meta["to_million"], "source": "published", "missing_policy": self.missing,
                 "warnings": sorted(set(self.warnings_for(use.meta["table_id"]) + self.warnings_for(sup.meta["table_id"])))}
         return SUT(V=V.astype(float), U=use.Z.astype(float), fd=fd.astype(float), imports=imports.astype(float),
                    va=va.astype(float), products=prod, industries=ind, meta=meta)
@@ -270,6 +316,6 @@ class Database:
         }
 
 
-def open(path: str | Path | None = None) -> Database:  # noqa: A001 - mirrors io.open style on purpose
-    """Open the parquet store (default: ``data/processed`` of the repository)."""
-    return Database(path)
+def open(path: str | Path | None = None, *, missing: str = "preserve") -> Database:  # noqa: A001 - mirrors io.open style on purpose
+    """Open the store; opt into blank/dash zero-filling with ``missing="zero"``."""
+    return Database(path, missing=missing)

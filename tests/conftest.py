@@ -10,4 +10,4 @@ def db():
     if not (config.processed_dir() / "tables.parquet").exists():
         pytest.fail("store not built; run `io-ph build` first")
     import io_ph
-    return io_ph.open()
+    return io_ph.open(missing="zero")

@@ -7,7 +7,7 @@ import numpy as np
 import io_ph
 from io_ph.export import write_table
 
-db = io_ph.open()
+db = io_ph.open(missing="zero")
 
 # The published 2018 transaction table at 240 industries.
 t = db.transactions(2018)

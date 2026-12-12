@@ -64,7 +64,7 @@ io-ph build -q
 pytest                 # about 50 tests, a few seconds once the store is built
 ```
 
-The tests check, among other things: that a whole sheet can be rebuilt from the raw layer; that total input equals total output in every balanced table; that computed coefficients and inverses equal the published ones; that model D reproduces 2018; that 2018 sums to its published 80-sector table; that every sector of a series is in exactly one group; that series preserve totals; that the CLI, the exports, the API and the MCP server answer. The API and MCP tests are skipped locally when their extras are not installed. CI installs and imports both server dependencies. Chart regeneration alone needs the `plot` extra; MkDocs is installed separately from `requirements-docs.txt`.
+The tests check, among other things: that a whole sheet can be rebuilt from the raw layer; that a second, independent reading of every source file (standard library XML for `.xlsx`, python-calamine for `.xls`) finds exactly the cells of the raw layer, with the same types and values; that total input equals total output in every balanced table; that computed coefficients and inverses equal the published ones; that model D reproduces 2018; that 2018 sums to its published 80-sector table; that every sector of a series is in exactly one group; that series preserve totals; that the CLI, the exports, the API and the MCP server answer. The API and MCP tests are skipped locally when their extras are not installed. CI installs and imports both server dependencies. Chart regeneration alone needs the `plot` extra; MkDocs is installed separately from `requirements-docs.txt`.
 
 ## Conventions
 
@@ -72,3 +72,6 @@ The tests check, among other things: that a whole sheet can be rebuilt from the 
 - A harmonized number never replaces a published one; derived tables carry `meta["source"]` and `meta["warnings"]`.
 - Sum flows, then compute ratios; never sum coefficients or inverses.
 - New checks that fail because of the data must name the issue that explains them (`EXPLAINED` in `checks.py`).
+
+
+CI also compares the bundled and rebuilt numeric stores against the original archived Git commit (`IO_PH_BASELINE_SHA`). This compares all published numeric observations and representative harmonized transactions, coefficients, inverses, panels and SUT transformations under the explicit legacy zero policy. It tests numerical equivalence conditional on the existing concordance, not the validity of the concordance.

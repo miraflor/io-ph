@@ -108,8 +108,8 @@ def test_successful_build_replaces_store(tmp_path, monkeypatch):
 def test_global_warnings_are_included():
     db = object.__new__(Database)
     db._cache = {'tables': pd.DataFrame([{'table_id': 't', 'year': 2018}]),
-                 'issues': pd.DataFrame([{'table_id': '', 'year': 0, 'severity': 'medium', 'title': 'global'},
-                                         {'table_id': '', 'year': 1994, 'severity': 'high', 'title': 'other year'}])}
+                 'issues': pd.DataFrame([{'issue_id': 'global', 'handling': '', 'table_id': '', 'year': 0, 'severity': 'medium', 'title': 'global'},
+                                         {'issue_id': 'other', 'handling': '', 'table_id': '', 'year': 1994, 'severity': 'high', 'title': 'other year'}])}
     assert db.warnings_for('t') == ['[medium] global']
 
 

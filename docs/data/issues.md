@@ -108,6 +108,19 @@ A few numbers sit outside the table grid (row 253, columns 23 to 26).
 
 **What io-ph does.** Kept as residue.
 
+## Excel error values below the 2000 240-sector table
+
+- Identifier: `2000-error-cells`
+- Year: 2000
+- Severity: low
+- Tables: 2000_240_transactions
+
+Cells around the stray numbers hold the Excel error #REF!: row 252, column 213; row 254, columns 23 to 26, 213 and 214; row 255, column 214. They are outside the table grid.
+
+**How it was found.** Raw cells with value_type 'error'.
+
+**What io-ph does.** Kept as residue, with the error text.
+
 ## Stray zero below the 2006 table
 
 - Identifier: `2006-stray-cell`
@@ -172,6 +185,19 @@ A column without a header after the table holds small differences (for example -
 **How it was found.** Raw cells with role 'residue'.
 
 **What io-ph does.** Kept as residue.
+
+## Excel error values in the 2018 240-industry coefficient table
+
+- Identifier: `2018-coefficient-errors`
+- Year: 2018
+- Severity: low
+- Tables: 2018_240_coefficients
+
+In the column of industry 210 (Ownership of dwellings), the rows 'Compensation of employees' and 'Taxes less subsidies on production and imports' hold the Excel error #VALUE! instead of a coefficient. The 2018 240-industry transaction table prints a dash ('-') in the same cells.
+
+**How it was found.** Raw cells with value_type 'error' (rows 252 and 254, column 212 of the coefficient sheet).
+
+**What io-ph does.** Kept as error text with no number; published blocks retain NaN even under the explicit zero policy. The computed coefficients depend on the separate transaction-table dash convention.
 
 ## 2018 rows carry product names but are industries
 

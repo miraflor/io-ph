@@ -6,7 +6,7 @@ Everything io-ph does is available from Python. The command line, the REST API a
 
 ```python
 import io_ph
-db = io_ph.open()                    # data/processed of the repository
+db = io_ph.open(missing="zero")                    # data/processed of the repository
 db = io_ph.open("/path/to/processed")
 db.summary()
 ```
@@ -53,7 +53,7 @@ A `Table` (`src/io_ph/matrices.py`) keeps the layout PSA prints, with row and co
 | `meta` | provenance: `table_id`, `year`, `level`, `kind`, `unit`, `to_million`, `source` (`published`, `computed`, `derived`, `harmonized`), `warnings` |
 | `rows`, `cols` | item dictionaries: `key`, `position`, `code`, `label`, `role`, `concept`, `series_concept`, `item_role`, `sign` |
 | `data` | all numbers, indexed by row key and column key; blank cells are NaN |
-| `Z`, `F`, `W`, `corner` | sector by sector, sector rows by other columns, other rows by sector columns, other by other (blanks read as zero) |
+| `Z`, `F`, `W`, `corner` | sector by sector, sector rows by other columns, other rows by sector columns, other by other (missing policy selected when opening the store) |
 | `x` | total output by sector |
 | `col_by_concept("exports")`, `row_by_concept("compensation")` | one column or row by its standard concept |
 | `sectors` | key, code and name of the sectors |
@@ -117,3 +117,12 @@ from io_ph.build import build
 build()                                  # same as `io-ph build`
 build(raw_root="other/raw", out_dir="other/processed", verbose=False)
 ```
+
+## Missing values and explicit zero policy
+
+`io_ph.open()` preserves blanks, dashes and Excel errors as NaN in numerical blocks.
+`io_ph.open(missing="zero")` opts into treating published blanks and single dashes as structural zeros. This is an analytical assumption, not a claim that every PSA blank is zero. Errors and other nonnumeric text remain NaN, as do missing computed/derived cells. SUT and time-series aggregation refuse incomplete numerical inputs. The 1990 source limitations still apply. Harmonization still uses its existing component-mapping convention for categories not separately reported; the missing policy is not an imputation model for unreported economic concepts.
+
+`t.data` is always the original numerical grid; `t.text` preserves text markers including single dashes at item crossings. Use `t.numeric(missing="zero")` for an explicit one-off view, or `t.to_wide(include_text=True)` to inspect printed markers. Long, JSON and the Excel text sheet preserve the markers; wide CSV remains numerical. Use `--layout long` for a CSV that distinguishes text from missing observations.
+
+CLI: `io-ph --missing zero get 2018 inverse`. The same global option applies before `series`, `panel`, `serve-api` and `serve-mcp`. Python server factories accept `missing="zero"` explicitly.

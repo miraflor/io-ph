@@ -65,6 +65,11 @@ ISSUES = [
          title="Stray numbers below the 2000 240-sector table",
          description="A few numbers sit outside the table grid (row 253, columns 23 to 26).",
          evidence="Raw cells with role 'residue'.", handling="Kept as residue."),
+    dict(issue_id="2000-error-cells", year=2000, table_id="2000_240_transactions", severity="low",
+         title="Excel error values below the 2000 240-sector table",
+         description=("Cells around the stray numbers hold the Excel error #REF!: row 252, column 213; row 254, columns 23 to "
+                      "26, 213 and 214; row 255, column 214. They are outside the table grid."),
+         evidence="Raw cells with value_type 'error'.", handling="Kept as residue, with the error text."),
     dict(issue_id="2006-stray-cell", year=2006, table_id="2006_240_transactions", severity="low",
          title="Stray zero below the 2006 table", description="One zero outside the grid (row 253, column 17).",
          evidence="Raw cell with role 'residue'.", handling="Kept as residue."),
@@ -92,6 +97,13 @@ ISSUES = [
          title="Unlabelled check column in the 2018 supply sheet",
          description="A column without a header after the table holds small differences (for example -0.00113).",
          evidence="Raw cells with role 'residue'.", handling="Kept as residue."),
+    dict(issue_id="2018-coefficient-errors", year=2018, table_id="2018_240_coefficients", severity="low",
+         title="Excel error values in the 2018 240-industry coefficient table",
+         description=("In the column of industry 210 (Ownership of dwellings), the rows 'Compensation of employees' and 'Taxes "
+                      "less subsidies on production and imports' hold the Excel error #VALUE! instead of a coefficient. The "
+                      "2018 240-industry transaction table prints a dash ('-') in the same cells."),
+         evidence="Raw cells with value_type 'error' (rows 252 and 254, column 212 of the coefficient sheet).",
+         handling=("Kept as error text with no number; published blocks retain NaN even under the explicit zero policy. The computed coefficients depend on the separate transaction-table dash convention.")),
     dict(issue_id="2018-axes", year=2018, table_id="2018_240_transactions;2018_80_transactions;2018_16_transactions", severity="info",
          title="2018 rows carry product names but are industries",
          description=("The 2018 transaction tables label rows with product names ('Palay') and columns with activity names "

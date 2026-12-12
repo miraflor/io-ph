@@ -28,7 +28,7 @@ The table register: one row per published table. `to_million` converts the table
 | 1994_11_imports_matrix | 1994 | 11 | imports_matrix | commodity | commodity | In thousand pesos | 0.001 | 240 | 0 | industry technology assumption (Version 2) | 1994/11/11x11import_matrix.xls |
 | 1994_11_coefficients | 1994 | 11 | coefficients | commodity | commodity | ratio | nan | 198 | 0 | industry technology assumption (Version 2) | 1994/11/11x11TC-2.xls |
 | 1994_11_inverse | 1994 | 11 | inverse | commodity | commodity | ratio | nan | 176 | 0 | industry technology assumption (Version 2) | 1994/11/11x11INV-2.xls |
-| 2000_240_transactions | 2000 | 240 | transactions | not stated | not stated | In Thousand Pesos | 0.001 | 61479 | 4 |  | 2000/240-Sector Transaction Table , 2000.xlsx |
+| 2000_240_transactions | 2000 | 240 | transactions | not stated | not stated | In Thousand Pesos | 0.001 | 61479 | 12 |  | 2000/240-Sector Transaction Table , 2000.xlsx |
 | 2000_240_coefficients | 2000 | 240 | coefficients | not stated | not stated | ratio | nan | 59280 | 0 |  | 2000/240-Sector Technical Coefficient Matrix, 2000.xlsx |
 | 2000_240_inverse | 2000 | 240 | inverse | not stated | not stated | ratio | nan | 57600 | 0 |  | 2000/240-Sector Inverse Matrix, 2000.xlsx |
 | 2000_60_transactions | 2000 | 60 | transactions | not stated | not stated | In Thousand Pesos | 0.001 | 4599 | 0 |  | 2000/60-Sector Transaction Table , 2000.xlsx |

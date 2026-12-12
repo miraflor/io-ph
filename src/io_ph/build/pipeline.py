@@ -3,9 +3,11 @@
 Steps (each prints one line when ``verbose``):
 
 1. list the source files with checksums                        -> files.parquet
-2. interpret every table in ``specs.py``                         (parse.py)
-3. copy every non-empty cell of every spreadsheet, and record
-   how each cell of an interpreted sheet was used               -> raw_cells.parquet, merged_cells.parquet
+2. copy every non-empty cell of every spreadsheet, with the
+   type the file stores (raw.py)
+3. interpret every table in ``specs.py`` from the cells of its
+   sheet (parse.py), and record how each cell of an interpreted
+   sheet was used                                               -> raw_cells.parquet, merged_cells.parquet
 4. registers of tables, items and values                        -> tables.parquet, items.parquet, values.parquet
 5. vocabulary for non-sector items (concordance/vocabulary.csv,
    written on the first build, read afterwards)                 -> vocabulary.parquet
@@ -16,6 +18,9 @@ Steps (each prints one line when ``verbose``):
 10. checks through the public API                               -> checks.parquet
 
 The build never changes a raw file. Running it twice gives the same store.
+
+Step 3 reads the cells collected in step 2, not the files again, so the interpreted values
+can only be cells of the raw layer; the check ``lossless:values`` confirms it cell by cell.
 """
 from __future__ import annotations
 
@@ -30,7 +35,7 @@ from .. import config
 from . import checks as checks_mod
 from .issues import issue_register
 from .parse import parse_table
-from .raw import file_manifest, merged_ranges, raw_cells
+from .raw import file_manifest, merged_ranges, raw_cells, sheet_grid
 from .registers import attach_vocabulary, item_register, sector_register, table_register
 from .specs import CLASSIFICATION_FILES, NOT_INTERPRETED, SPECS
 from .vocab import default_vocabulary
@@ -48,6 +53,13 @@ def _write(df: pd.DataFrame, out: Path, name: str):
         if d[c].dtype == object:
             d[c] = d[c].where(d[c].isna(), d[c].astype(str))
     d.to_parquet(out / f"{name}.parquet", index=False)
+
+
+def _sheet_mask(rc: pd.DataFrame, spec) -> pd.Series:
+    """Raw cells of the sheet that holds the table of ``spec`` (by sheet index or name)."""
+    if isinstance(spec.sheet, int):
+        return (rc.file == spec.path) & (rc.sheet_index == spec.sheet)
+    return (rc.file == spec.path) & (rc.sheet_name == spec.sheet)
 
 
 def build(raw_root: str | Path | None = None, out_dir: str | Path | None = None,
@@ -82,7 +94,7 @@ def build(raw_root: str | Path | None = None, out_dir: str | Path | None = None,
 def _build(raw_root, out_dir, concordance_root, verbose, run_checks):
     """Write the store to a temporary location; never publish failed validation."""
     from importlib import import_module
-    for dependency in ("openpyxl", "xlrd", "python_calamine"):
+    for dependency in ("openpyxl", "xlrd"):
         try:
             import_module(dependency)
         except ImportError as exc:
@@ -100,23 +112,25 @@ def _build(raw_root, out_dir, concordance_root, verbose, run_checks):
     if unknown:
         raise ValueError(f"Unregistered source files: {unknown}")
 
-    # 2. interpret every table
+    # 2. every non-empty cell of every spreadsheet, read once, with its stored type
+    rc = raw_cells(raw)
+    _say(verbose, t0, f"{len(rc):,} raw cells read")
+
+    # 3. interpret every table from the raw cells of its sheet, then record the role of
+    #    every cell. The grids are made from ``rc``, so a value can only be a raw cell.
+    sheet_rows = {s.table_id: rc.index[_sheet_mask(rc, s)] for s in SPECS}
     cache, parsed = {}, {}
     for s in SPECS:
+        key = (s.path, s.sheet)
+        if key not in cache:
+            cache[key] = sheet_grid(rc.loc[sheet_rows[s.table_id], ["row", "col", "value_type", "number", "text"]])
         parsed[s.table_id] = parse_table(s, raw, cache)
     _say(verbose, t0, f"{len(parsed)} tables interpreted")
 
-    # 3. raw cells with their roles
-    rc = raw_cells(raw)
     rc["table_id"] = ""
     rc["role"] = ""
     for tid, p in parsed.items():
-        s = p.spec
-        if isinstance(s.sheet, int):
-            m = (rc.file == s.path) & (rc.sheet_index == s.sheet)
-        else:
-            m = (rc.file == s.path) & (rc.sheet_name == s.sheet)
-        idx = rc.index[m]
+        idx = sheet_rows[tid]
         roles = p.cell_roles.set_index(["row", "col"]).role
         key = pd.MultiIndex.from_arrays([rc.loc[idx, "row"].values, rc.loc[idx, "col"].values])
         rc.loc[idx, "role"] = roles.reindex(key).fillna("").values
@@ -188,7 +202,7 @@ def _build(raw_root, out_dir, concordance_root, verbose, run_checks):
     # 10. checks through the public API
     if run_checks:
         from ..store import Database
-        res = checks_mod.run_checks(Database(out))
+        res = checks_mod.run_checks(Database(out, missing="zero"))
         _write(res, out, "checks")
         failed = res[~res.passed]
         unexplained = failed[failed.explained_by_issue == ""]

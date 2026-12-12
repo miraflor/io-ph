@@ -24,7 +24,7 @@ def test_cli_get_prints_csv(db):
 
 
 def test_cli_series_writes_folder(db, tmp_path):
-    r = CliRunner().invoke(main, ["series", "2012,2018", "-o", str(tmp_path / "s")])
+    r = CliRunner().invoke(main, ["--missing", "zero", "series", "2012,2018", "-o", str(tmp_path / "s")])
     assert r.exit_code == 0
     assert (tmp_path / "s" / "transactions_2012.csv").exists()
     meta = json.loads((tmp_path / "s" / "series.json").read_text())
@@ -45,7 +45,7 @@ def test_api(db):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
     from io_ph.api import create_app
-    c = TestClient(create_app())
+    c = TestClient(create_app(missing="zero"))
     assert c.get("/").status_code == 200
     assert len(c.get("/tables", params={"year": 2018}).json()) == 11
     r = c.get("/years/2018/transactions", params={"level": 16, "format": "csv"})

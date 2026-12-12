@@ -25,7 +25,16 @@ import pandas as pd
 
 def _rel(a: np.ndarray, b: np.ndarray) -> float:
     """Largest absolute difference divided by the largest absolute value of the reference."""
-    return float(np.nanmax(np.abs(a - b)) / max(np.nanmax(np.abs(b)), 1e-300))
+    if not (np.isfinite(a).all() and np.isfinite(b).all()):
+        return float("inf")
+    return float(np.max(np.abs(a - b)) / max(np.max(np.abs(b)), 1e-300))
+
+
+def _absolute(a: np.ndarray, b: np.ndarray) -> float:
+    """Never let a missing coefficient disappear from a numerical check."""
+    if not (np.isfinite(a).all() and np.isfinite(b).all()):
+        return float("inf")
+    return float(np.max(np.abs(a - b)))
 
 
 def value_mismatches(values: pd.DataFrame, raw: pd.DataFrame) -> int:
@@ -72,7 +81,7 @@ def run_checks(db) -> pd.DataFrame:
                 "total output column missing or empty")
             continue
         rec(f"identity:{r.table_id}", "total input equals total output", r.table_id,
-            _rel(ti.fillna(0).values, to.fillna(0).values), 1e-6)
+            _rel(ti.values, to.values), 1e-6)
 
     # ---- published coefficients and inverses against computed ones
     for r in T[T.kind == "coefficients"].itertuples():
@@ -81,12 +90,12 @@ def run_checks(db) -> pd.DataFrame:
         pub = db.coefficients(r.year, r.level, "published").Z.values
         comp = db.coefficients(r.year, r.level, "computed").Z.values
         rec(f"coefficients:{r.table_id}", "computed coefficients equal published coefficients",
-            r.table_id, float(np.nanmax(np.abs(pub - comp))), 1e-4, "absolute difference; published values are rounded")
+            r.table_id, _absolute(pub, comp), 1e-4, "absolute difference; published values are rounded")
     for r in T[T.kind == "inverse"].itertuples():
         pub = db.inverse(r.year, r.level, "published").Z.values
         comp = db.inverse(r.year, r.level, "computed").Z.values
         rec(f"inverse:{r.table_id}", "computed inverse equals published inverse",
-            r.table_id, float(np.nanmax(np.abs(pub - comp))), 1e-3, "absolute difference; published values are rounded")
+            r.table_id, _absolute(pub, comp), 1e-3, "absolute difference; published values are rounded")
 
     # ---- supply and use transformations
     s18 = db.sut(2018)
@@ -94,7 +103,8 @@ def run_checks(db) -> pd.DataFrame:
     pub = db.transactions(2018, 240)
     rec("model_D:2018", "model D applied to the 2018 supply and use tables equals the 2018 transaction table",
         "2018_240_supply;2018_240_use;2018_240_transactions", _rel(d.Z.values, pub.Z.values), 1e-9)
-    hh = pub.col_by_concept("household_consumption").fillna(0).values
+    hh_col = pub.cols.loc[pub.cols.concept.eq("household_consumption"), "key"].iloc[0]
+    hh = pub.numeric(pub.sector_rows["key"].values, [hh_col]).iloc[:, 0].values
     rec("model_D_final_demand:2018", "model D household consumption equals the published column",
         "2018_240_use;2018_240_transactions", _rel(d.data.iloc[:240]["household_consumption"].values, hh), 1e-6)
     s94 = db.sut(1994)
