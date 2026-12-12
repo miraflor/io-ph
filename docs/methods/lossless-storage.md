@@ -18,12 +18,12 @@ Only then is each table interpreted, according to its layout specification in `s
 
 | Role | Meaning | Count in the current store |
 | --- | --- | --- |
-| `value` | a number (or text) at a crossing of a row item and a column item | 1,033,245 |
+| `value` | a number, or text such as a single dash or an Excel error value, at a crossing of a row item and a column item | 1,033,249 |
 | `row_item` | a row code or row name | 11,045 |
 | `col_item` | a column code or column name | 8,245 |
 | `title` | text above the table (title, unit, notes) | 102 |
 | `corner` | header labels at the top left | 96 |
-| `separator` | lines of dashes, equal signs or bars from the old Lotus files | 21,828 |
+| `separator` | lines of dashes, equal signs or bars from the old Lotus files | 21,824 |
 | `residue` | anything outside the table grid | 286 |
 
 Cells of files that hold no table get the role `classification` (classification files) or `not_interpreted` (the duplicate 2006 workbook). The check `lossless:roles` confirms that no cell of an interpreted sheet is left without a role, and `lossless:values` that the values table holds exactly the cells with role `value`. The original bundled report used a count check; the revised build checks each source coordinate and numeric or normalized text value.

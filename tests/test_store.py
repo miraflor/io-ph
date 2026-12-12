@@ -111,3 +111,10 @@ def test_units_conversion(db):
     m = t.in_million()
     assert m.meta["unit"] == "million pesos"
     assert np.isclose(m.Z.values.sum(), t.Z.values.sum() / 1000)
+
+
+def test_issue_register_in_the_store_matches_the_code(db):
+    """The stored issue register is the one in build/issues.py; rebuild the store after editing it."""
+    from io_ph.build.issues import issue_register
+    pd.testing.assert_frame_equal(db.issues.reset_index(drop=True), issue_register().reset_index(drop=True),
+                                  check_dtype=False)

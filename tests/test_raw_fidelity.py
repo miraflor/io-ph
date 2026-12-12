@@ -24,8 +24,12 @@ Where it works and where it does not
 ------------------------------------
 It works for every cell whose value both readers can see. It cannot check error values in
 ``.xls`` files, because python-calamine reports an error cell as empty. The test fails
-if a legacy error is present in the raw layer; the current ``.xls`` files contain none. A number shown with a date format is a number in the XML reader and a
-date in the raw layer; it is accepted when the raw layer keeps the same serial number.
+if a legacy error is present in the raw layer; the current ``.xls`` files contain none. A
+number shown with a date format is a number in the XML reader and a date in the raw layer;
+it is accepted when the raw layer keeps the same serial number. A date that both readers
+report as a date is compared as a moment in time, not as text, because the readers write
+dates differently ("2000-01-01 00:00:00" or "2000-01-01T00:00:00"). The current files
+contain no dates.
 """
 from __future__ import annotations
 
@@ -168,7 +172,7 @@ def xls_cells(path: Path) -> list[tuple[int, str, list[tuple]]]:
                 elif isinstance(v, str):
                     cells.append((r, c, "text", np.nan, v))
                 else:  # date, time or duration
-                    cells.append((r, c, "date", np.nan, str(v)))
+                    cells.append((r, c, "date", np.nan, v.isoformat() if hasattr(v, "isoformat") else str(v)))
         out.append((i, name, cells))
     return out
 
@@ -202,6 +206,17 @@ def compared(db):
                      validate="one_to_one")
 
 
+def same_moment(a: pd.Series, b: pd.Series) -> pd.Series:
+    """True where two date texts name the same moment, whatever format each reader wrote.
+
+    "2000-01-01 00:00:00", "2000-01-01T00:00:00" and "2000-01-01" are the same moment. Text
+    that is not a date never matches, so such a cell fails the test.
+    """
+    ta = pd.to_datetime(a, errors="coerce", format="mixed", utc=True)
+    tb = pd.to_datetime(b, errors="coerce", format="mixed", utc=True)
+    return ta.notna() & tb.notna() & (ta == tb)
+
+
 def _examples(df: pd.DataFrame, n: int = 10) -> str:
     cols = [c for c in KEY + ["kind", "number_ind", "text_ind", "value_type", "number_raw", "text_raw"] if c in df]
     return df[cols].head(n).to_string(index=False)
@@ -224,13 +239,16 @@ def test_every_cell_keeps_its_stored_type_and_value(compared):
     kind, vtype = both["kind"], both["value_type"]
     same_number = both["number_ind"] == both["number_raw"]
     same_text = both["text_ind"] == both["text_raw"]
+    is_date = kind.eq("date") & vtype.eq("date")
+    same_date = pd.Series(False, index=both.index)
+    same_date[is_date] = same_moment(both.loc[is_date, "text_ind"], both.loc[is_date, "text_raw"])
     ok = (
         (kind.eq("number") & vtype.eq("number") & same_number)
         | (kind.eq("number") & vtype.eq("date") & same_number)  # a date keeps its serial number
         | (kind.eq("text") & vtype.eq("text") & same_text)
         | (kind.eq("error") & vtype.eq("error") & same_text)
         | (kind.eq("bool") & vtype.eq("bool") & same_number)
-        | (kind.eq("date") & vtype.eq("date") & same_text)
+        | (is_date & same_date)
     ) & (both["sheet_name_ind"] == both["sheet_name_raw"])
     bad = both[~ok]
     assert bad.empty, f"{len(bad)} raw cells differ from the files in type or value:\n{_examples(bad)}"
@@ -271,3 +289,9 @@ def test_legacy_error_cells_require_independent_reader_support(db):
     # such cells if future inputs contain them; the current corpus contains none.
     raw = db.raw_cells()
     assert not (raw.file.str.lower().str.endswith(".xls") & raw.value_type.eq("error")).any()
+
+
+def test_dates_are_compared_as_moments():
+    a = pd.Series(["2000-01-01 00:00:00", "2000-01-01", "2000-01-02", "not a date"])
+    b = pd.Series(["2000-01-01T00:00:00", "2000-01-01T00:00:00", "2000-01-01T00:00:00", "not a date"])
+    assert same_moment(a, b).tolist() == [True, True, False, False]

@@ -57,25 +57,28 @@ def test_error_propagates_and_prevents_inverse():
     assert np.isnan(coefficients(t).Z.at["b", "b"])
 
 
-def test_dash_overlay_only_at_item_intersections(monkeypatch):
-    db = object.__new__(Database)
-    db._dash_by_table = None
-    db.path = Path(".")
-    values = pd.DataFrame([{"table_id": "t", "row_pos": 1, "col_pos": 1,
-                            "value": 0., "value_text": None, "src_row": 2, "src_col": 3}])
-    db._values = lambda tid: values
-    marks = pd.DataFrame({"table_id": ["t", "t", "t", "t"],
-                          "row": [2, 2, 99, 3], "col": [3, 4, 4, 4],
-                          "text": ["-", "-", "-", "----"]})
-    monkeypatch.setattr(pd, "read_parquet", lambda *args, **kwargs: marks)
-    rows = pd.DataFrame({"src_index": [2, 3], "position": [1, 2]})
-    cols = pd.DataFrame({"src_index": [3, 4], "position": [1, 2]})
-    out = db._values_with_dashes("t", rows, cols)
-    assert len(out) == 2
-    assert out.iloc[0].value == 0
-    assert out.iloc[1].value_text == "-" and pd.isna(out.iloc[1].value)
-    assert (out.iloc[1].row_pos, out.iloc[1].col_pos) == (1, 2)
-    assert len(values) == 1  # no mutation
+def test_single_dash_at_an_item_crossing_is_a_text_value():
+    """The build keeps a lone "-" at an item crossing as text; lines of separators stay separators."""
+    from io_ph.build.parse import parse_table
+    from io_ph.build.specs import TableSpec
+
+    spec = TableSpec(year=2099, level=2, kind="transactions", path="x.xlsx", sheet=0,
+                     row_axis="industry", col_axis="industry", code_row=0, name_row=0,
+                     row_code_col=0, row_label_col=None, first_row=1, first_col=1,
+                     n_sector_rows=2, n_sector_cols=2)
+    grid = pd.DataFrame([
+        ["code", "a", "b"],
+        ["a", 1.0, "-"],
+        ["b", " - ", "#VALUE!"],
+        [None, "----", "-"],  # a drawing line below the table, not at an item crossing
+    ], dtype=object)
+    p = parse_table(spec, Path("."), {("x.xlsx", 0): grid})
+    texts = {(r.row_pos, r.col_pos): r.value_text for r in p.values.itertuples() if r.value_text is not None}
+    assert texts == {(1, 2): "-", (2, 1): "-", (2, 2): "#VALUE!"}
+    assert p.values.loc[p.values.value_text.notna(), "value"].isna().all()  # never stored as 0
+    roles = {(r.row, r.col): r.role for r in p.cell_roles.itertuples()}
+    assert roles[(2, 3)] == roles[(3, 2)] == roles[(3, 3)] == "value"
+    assert roles[(4, 2)] == roles[(4, 3)] == "separator"
 
 
 def test_2018_errors_and_dashes_have_different_numeric_meanings(db):
@@ -102,3 +105,16 @@ def test_numeric_comparison_fails_on_missing_values():
     from io_ph.build.checks import _absolute, _rel
     a, b = np.array([1., np.nan]), np.array([1., 0.])
     assert np.isinf(_absolute(a, b)) and np.isinf(_rel(a, b))
+
+
+def test_policy_is_named_where_a_user_or_an_assistant_meets_it():
+    """The inverse error names the explicit zero policy, and the MCP instructions name the active policy."""
+    t = table()  # default policy: the dash cell stays missing
+    with pytest.raises(ValueError, match='missing="zero"'):
+        leontief(coefficients(t))
+    t.meta["missing_policy"] = "zero"  # the remaining missing cell is an Excel error: no hint
+    with pytest.raises(ValueError) as err:
+        leontief(coefficients(t))
+    assert 'missing="zero"' not in str(err.value)
+    from io_ph.mcp_server import instructions
+    assert 'missing="preserve"' in instructions("preserve") and 'missing="zero"' in instructions("zero")

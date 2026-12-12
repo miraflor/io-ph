@@ -96,16 +96,16 @@ Every row item and column item of every table. Built by `build/registers.py: ite
 
 ## values
 
-One row per non-empty, non-separator cell at a crossing of a row item and a column item. Built by `build/parse.py`.
+One row per non-empty cell at a crossing of a row item and a column item, except lines of separator characters (several dashes, equal signs or bars). Built by `build/parse.py`.
 
 | Column | Meaning |
 | --- | --- |
 | `table_id`, `row_pos`, `col_pos` | table and item positions |
 | `value` | the number (empty when the cell holds text) |
-| `value_text` | non-separator text printed in a number position, for example `#VALUE!` |
+| `value_text` | text printed in a number position: a single dash (`-`), an Excel error value (`#VALUE!`) or a word |
 | `src_row`, `src_col` | the raw cell it came from |
 
-A blank cell has no row here. A single dash is retained in the raw separator layer and reattached to the query table at item crossings. Numeric blocks preserve missing observations unless the caller explicitly selects `missing="zero"`; this never fills error or other text cells.
+A blank cell has no row here. A single dash at a crossing is a row with `value_text` `-` and no number. Numeric blocks preserve missing observations unless the caller explicitly selects `missing="zero"`, which reads blanks and single dashes as 0 and never fills error or other text cells.
 
 ## sectors
 

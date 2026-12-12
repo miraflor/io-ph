@@ -310,7 +310,13 @@ def leontief(a: Table) -> Table:
     # table, NaN means "could not be computed", not "zero".
     A = a.data.loc[a.sector_rows["key"].values, a.sector_cols["key"].values]
     if not np.isfinite(A.values).all():
-        raise ValueError("coefficients contain non-finite values (missing or invalid output); the inverse cannot be computed")
+        hint = ""
+        if a.meta.get("missing_policy", "preserve") != "zero":
+            # The usual cause under the default policy: published blanks or single dashes.
+            hint = (' If the missing cells are published blanks or single dashes, open the store with missing="zero"'
+                    ' (command line: io-ph --missing zero ...). Excel errors, other text and missing output are never filled.')
+        raise ValueError("coefficients contain non-finite values (missing or invalid output); the inverse cannot be computed."
+                         + hint)
     n = A.shape[0]
     L = np.linalg.solve(np.eye(n) - A.values, np.eye(n))
     data = pd.DataFrame(L, index=A.index, columns=A.columns)

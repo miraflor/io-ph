@@ -33,6 +33,24 @@ INSTRUCTIONS = (
 )
 
 
+def instructions(missing: str) -> str:
+    """Server instructions, with the missing-value setting the server was started with.
+
+    The assistant cannot see how the server was started, so the instructions say it: with
+    ``missing="zero"`` published blanks and single dashes are read as 0; with the default
+    ``"preserve"`` they stay missing, and tools that need complete inputs refuse to compute.
+    """
+    if missing == "zero":
+        policy = ('This server was started with missing="zero": published blanks and single dashes are read as 0 '
+                  "in numerical results.")
+    else:
+        policy = ('This server was started with missing="preserve" (the default): published blanks and single dashes '
+                  "stay missing, so tools that need complete inputs (supply and use transformations, time series, "
+                  "some inverses) refuse to compute when their inputs contain such cells. The server must be restarted "
+                  "with `io-ph --missing zero serve-mcp` to read them as 0.")
+    return f"{INSTRUCTIONS} {policy} Excel errors and other text are never read as 0."
+
+
 def _server_class():
     try:
         from mcp.server import MCPServer  # mcp >= 2
@@ -72,7 +90,7 @@ def _table_csv(t, rows, cols, max_cells) -> str:
 def create_server(store: str | None = None, *, missing: str = "preserve"):
     """Create the MCP server with its tools."""
     db = Database(store, missing=missing)
-    server = _server_class()("io-ph", instructions=INSTRUCTIONS)
+    server = _server_class()("io-ph", instructions=instructions(missing))
 
     @server.tool()
     def store_summary() -> dict:
