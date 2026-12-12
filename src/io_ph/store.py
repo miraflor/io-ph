@@ -41,7 +41,6 @@ class Database:
 
     def __init__(self, path: str | Path | None = None, *, missing: str = "preserve"):
         self.missing = validate_missing(missing)
-        self._dash_by_table = None
         self.path = Path(path) if path else config.processed_dir()
         if not (self.path / "tables.parquet").exists():
             raise FileNotFoundError(
@@ -79,17 +78,7 @@ class Database:
     @property
     def issues(self) -> pd.DataFrame:
         """Issue register: known problems in the published data."""
-        issues = self._load("issues")
-        legacy = (issues.issue_id.eq("2018-coefficient-errors") &
-                  issues.handling.str.contains("they read as 0", regex=False, na=False))
-        if legacy.any():
-            # Compatibility with the contributed pre-policy parquet store; a rebuild
-            # writes the corrected issue text directly.
-            issues = issues.copy()
-            issues.loc[legacy, "handling"] = ("Kept as error text with no number; published blocks retain NaN "
-                                              "even under the explicit zero policy. The computed coefficients "
-                                              "depend on the separate transaction-table dash convention.")
-        return issues
+        return self._load("issues")
 
     @property
     def checks(self) -> pd.DataFrame:
@@ -174,37 +163,7 @@ class Database:
             for d in (rows, cols):
                 m = (d.role == "sector") & (d.label.fillna("") == "")
                 d.loc[m, "label"] = d.loc[m, "position"].astype(int).map(by_pos).fillna("")
-        return Table.from_long(meta, rows, cols, self._values_with_dashes(tid, rows, cols))
-
-    def _values_with_dashes(self, tid, rows, cols):
-        """Expose lone dash markers at item crossings, not drawing lines outside the grid.
-
-        The raw layer keeps these as separators. Join coordinates to item positions here
-        rather than rewriting the archival or interpreted parquet tables.
-        """
-        values = self._values(tid)
-        if self._dash_by_table is None:
-            marks = pd.read_parquet(self.path / "raw_cells.parquet",
-                                    columns=["table_id", "row", "col", "text"],
-                                    filters=[("role", "==", "separator"), ("value_type", "==", "text")])
-            marks = marks[marks.text.fillna("").str.strip().eq("-") & marks.table_id.ne("")]
-            self._dash_by_table = dict(tuple(marks.groupby("table_id", sort=False)))
-        marks = self._dash_by_table.get(tid)
-        if marks is None or marks.empty:
-            return values
-        r = rows.set_index("src_index")["position"]
-        c = cols.set_index("src_index")["position"]
-        extra = marks.assign(row_pos=marks.row.map(r), col_pos=marks.col.map(c)).dropna(subset=["row_pos", "col_pos"])
-        if extra.empty:
-            return values
-        extra = extra.rename(columns={"row": "src_row", "col": "src_col", "text": "value_text"})
-        extra["row_pos"] = extra.row_pos.astype(int)
-        extra["col_pos"] = extra.col_pos.astype(int)
-        extra["value"] = np.nan
-        keys = ["row_pos", "col_pos"]
-        extra = extra.merge(values[keys], on=keys, how="left", indicator=True, validate="one_to_one")
-        extra = extra.loc[extra._merge.eq("left_only"), values.columns].copy()
-        return pd.concat([values, extra], ignore_index=True) if len(extra) else values
+        return Table.from_long(meta, rows, cols, self._values(tid))
 
     def warnings_for(self, table_id: str) -> list[str]:
         """Descriptions of the issues registered for a table or for its whole year."""

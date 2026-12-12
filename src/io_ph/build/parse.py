@@ -12,8 +12,9 @@ The output is deliberately plain:
   in the order printed. ``role`` is ``sector`` for the first ``n_sector_rows`` items and
   ``other`` for the rest (totals, final demand, primary inputs, indicators).
 * ``values``           one record per non-empty cell at a (row item, column item) crossing. A
-  number goes to ``value``; non-separator text in a number position goes to ``value_text``. A single dash
-  remains a raw separator and is restored at item crossings by Database.table.
+  number goes to ``value``; text in a number position goes to ``value_text``, including a
+  single dash ("-") printed where a number would be, so that nothing is silently turned into
+  zero. A line of separator characters (several dashes, equal signs or bars) is not a value.
 * ``cell_roles``       one record per non-empty cell of the sheet, saying how it was used:
   ``value``, ``row_item``, ``col_item``, ``title`` (above the header), ``corner`` (header
   labels at the top left), ``separator`` (lines of dashes or equal signs from the Lotus
@@ -43,6 +44,8 @@ from .raw import read_sheet_grid
 from .specs import TableSpec
 
 #: Cells made only of separator characters (=, -, |, spaces): drawing lines of old sheets.
+#: A single dash at an item crossing is the exception: it is a printed marker in a number
+#: position, so ``parse_table`` keeps it as a text value.
 SEP = re.compile(r"^[=\-|\s]*$")
 
 
@@ -150,7 +153,10 @@ def parse_table(spec: TableSpec, raw_root: Path, sheet_cache: dict | None = None
                 continue
             if is_number(v):
                 vals.append((r["position"], cpos, float(v), None, i + 1, j + 1))
-            elif not SEP.match(t):
+            elif t == "-" or not SEP.match(t):
+                # Text in a number position, kept as text: a single dash ("-"), an Excel error
+                # value ("#VALUE!") or a word. What a dash means is left to the reader of the
+                # table (see the missing-value policy in matrices.py); it is never stored as 0.
                 vals.append((r["position"], cpos, np.nan, t, i + 1, j + 1))
     values = pd.DataFrame(vals, columns=["row_pos", "col_pos", "value", "value_text", "src_row", "src_col"])
 

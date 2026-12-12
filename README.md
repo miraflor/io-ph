@@ -23,7 +23,7 @@ Philippine input-output and supply-use tables from the Philippine Statistics Aut
 | 2012 | 65 | transactions, coefficients | million pesos |
 | 2018 | 240, 80, 16 | transactions, coefficients, inverse; supply and use tables at 240 | million pesos |
 
-47 published tables, 1,033,245 values. The list of source files with checksums is in [`docs/data/sources.md`](docs/data/sources.md).
+47 published tables, 1,033,249 values. The list of source files with checksums is in [`docs/data/sources.md`](docs/data/sources.md).
 
 ## Quick start
 
@@ -82,7 +82,7 @@ Run `io-ph issues --full`. The most important issues:
 - **2000**: the 60-sector table conflicts with the 2000 classification file in six private-services groups.
 - **The concordance is a draft** built from sector names; placements that are assumptions are marked in `concordance/units.csv`.
 
-The bundled build report records 43 passes and three documented exceptions across 46 checks (`io-ph checks --failed`). A new build stops on unexplained failures and stages results before replacing the processed store. GitHub Actions tests both the bundled and rebuilt data. The bundled store includes the independent-reader fidelity correction. Issue prose is updated on access for compatibility until the next rebuild; CI verifies the rebuilt data.
+The bundled build report records 43 passes and three documented exceptions across 46 checks (`io-ph checks --failed`). A new build stops on unexplained failures and stages results before replacing the processed store. GitHub Actions tests both the bundled and rebuilt data. The bundled store has the same content as a fresh build of this commit (two check values differ by rounding noise of about 1e-16).
 
 **Cross-year caution:** monetary values are nominal, not inflation-adjusted. Some historical tables are commodity-by-commodity, 2018 is industry-by-industry, and the basis of some intervening tables is not stated. Sector-name harmonization alone does not make their accounting concepts identical. Use benchmark-year comparisons rather than treating these as a continuous annual series.
 
