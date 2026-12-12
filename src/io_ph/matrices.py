@@ -36,6 +36,15 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+MISSING_POLICIES = ("preserve", "zero")
+
+
+def validate_missing(missing: str) -> str:
+    if missing not in MISSING_POLICIES:
+        raise ValueError(f"missing must be one of {MISSING_POLICIES}")
+    return missing
+
+
 ITEM_COLUMNS = ["position", "code", "label", "role", "concept", "series_concept", "item_role", "sign"]
 
 
@@ -68,9 +77,9 @@ class Table:
         ``label``, ``role`` ("sector" or "other"), the vocabulary columns ``concept``,
         ``series_concept``, ``item_role`` and ``sign``, and a unique ``key``.
     data : DataFrame
-        Numbers indexed by row key and column key. A blank cell is NaN here (it is printed
-        blank); the block accessors (``Z``, ``F``, ``W``) turn blanks into zeros, which is
-        what PSA's own notes say a blank means.
+        Numbers indexed by row key and column key. Blanks and nonnumeric cells are NaN.
+        Block accessors preserve NaN by default; opt into the published blank/dash
+        zero convention with ``missing="zero"``. Errors and other text remain NaN.
     text : DataFrame or None
         Text that was printed in a number position (``row_key``, ``col_key``, ``text``).
     """
@@ -122,13 +131,31 @@ class Table:
         r = self.sector_rows
         return pd.DataFrame({"key": r["key"].values, "code": r["code"].values, "name": r["label"].values})
 
-    def _block(self, row_mask, col_mask) -> pd.DataFrame:
-        r = self.rows.loc[row_mask, "key"]
-        c = self.cols.loc[col_mask, "key"]
-        block = self.data.loc[r.values, c.values]
-        if self.meta.get("kind") in ("coefficients", "inverse") and self.meta.get("source") == "computed":
+    def numeric(self, row_keys=None, col_keys=None, *, missing: str | None = None) -> pd.DataFrame:
+        """Numeric view; never overwrite the stored grid or coerce error/other text to zero.
+
+        ``zero`` explicitly treats blank and single-dash cells of *published* tables as
+        structural zeros. It is an analytical assumption, not a correction to PSA data.
+        Missing derived/computed cells are never filled by this policy.
+        """
+        policy = validate_missing(self.meta.get("missing_policy", "preserve") if missing is None else missing)
+        r = self.data.index if row_keys is None else row_keys
+        c = self.data.columns if col_keys is None else col_keys
+        block = self.data.loc[r, c].copy()
+        if policy != "zero" or self.meta.get("source") != "published":
             return block
-        return block.fillna(0.0)
+        filled = block.fillna(0.0)
+        if self.text is not None:
+            for cell in self.text.itertuples(index=False):
+                if cell.row_key in block.index and cell.col_key in block.columns:
+                    if str(cell.text).strip() != "-" and pd.isna(block.at[cell.row_key, cell.col_key]):
+                        filled.at[cell.row_key, cell.col_key] = np.nan
+        return filled
+
+    def _block(self, row_mask, col_mask) -> pd.DataFrame:
+        return self.numeric(self.rows.loc[row_mask, "key"].values,
+                            self.cols.loc[col_mask, "key"].values)
+
 
     # ------------------------------------------------------------------ blocks
     @property
@@ -178,7 +205,7 @@ class Table:
         keys_c = self.sector_cols["key"].values
         if to is not None and to.notna().all() and (to != 0).any():
             # rows and columns list the same sectors in the same order
-            return pd.Series(to.fillna(0.0).values, index=keys_c, name="x")
+            return pd.Series(to.values, index=keys_c, name="x")
         if ti is not None:
             fallback = pd.Series(ti.values, index=keys_c, name="x")
             if to is not None:
@@ -197,13 +224,18 @@ class Table:
                   rows=self.rows.copy(), cols=self.cols.copy(), data=self.data * f, text=self.text)
         return t
 
-    def to_wide(self, labels: bool = True) -> pd.DataFrame:
+    def to_wide(self, labels: bool = True, *, include_text: bool = False) -> pd.DataFrame:
         """The table as printed: rows by columns, with keys and labels as headers.
 
         With ``labels=True`` both axes carry a two-level header ``(key, label)``; read such a
         CSV back with ``pd.read_csv(path, header=[0, 1], index_col=[0, 1])``.
+        Set ``include_text=True`` to overlay text markers; the default is numeric only.
         """
         d = self.data.copy()
+        if include_text and self.text is not None and not self.text.empty:
+            d = d.astype(object)
+            for cell in self.text.itertuples(index=False):
+                d.at[cell.row_key, cell.col_key] = cell.text
         if labels:
             d.index = pd.MultiIndex.from_arrays([self.rows["key"], self.rows["label"]], names=["key", "label"])
             d.columns = pd.MultiIndex.from_arrays([self.cols["key"], self.cols["label"]], names=["key", "label"])
@@ -253,7 +285,7 @@ def coefficients(t: Table) -> Table:
     # A sector with zero output and no inputs is absent from the economy that year: its
     # coefficients are 0, which keeps the inverse computable. A sector with zero output but
     # some inputs is inconsistent (1990): its coefficients stay NaN so the inverse refuses.
-    absent = (x.values == 0) & (t.Z.abs().sum(axis=0).values == 0) & (t.W.abs().sum(axis=0).values == 0)
+    absent = (x.values == 0) & (t.Z.abs().sum(axis=0, skipna=False).values == 0) & (t.W.abs().sum(axis=0, skipna=False).values == 0)
     if absent.any():
         A.loc[:, A.columns[absent]] = 0.0
         R.loc[:, R.columns[absent]] = 0.0
@@ -290,7 +322,7 @@ def leontief(a: Table) -> Table:
 
 def output_multipliers(inv: Table) -> pd.Series:
     """Column sums of the Leontief inverse: total output in all sectors per peso of final demand."""
-    return inv.Z.sum(axis=0).rename("output_multiplier")
+    return inv.Z.sum(axis=0, skipna=False).rename("output_multiplier")
 
 
 # ---------------------------------------------------------------------------
@@ -436,6 +468,8 @@ class SUT:
         V, U = self.V.values, self.U.values
         q, g = self.q, self.g
         F, m, W = self.fd.values, self.imports.values, self.va.values
+        if not all(np.isfinite(v).all() for v in (V, U, F, m, W)):
+            raise ValueError("SUT contains missing or invalid values; a transformation requires finite inputs")
         with np.errstate(divide="ignore", invalid="ignore"):
             qi = np.where(q != 0, 1.0 / q, 0.0)
             gi = np.where(g != 0, 1.0 / g, 0.0)

@@ -6,7 +6,7 @@
 
 Philippine input-output and supply-use tables from the Philippine Statistics Authority (PSA), in one standardized, source-preserving store, with tools to read any year and to stitch time series across years.
 
-- **Original source files are retained.** The shipped raw layer contains 1,260,643 non-empty cells read from the source spreadsheets, and every cell of an interpreted sheet has a recorded role (value, label, title, residue). See [cell preservation](docs/methods/lossless-storage.md).
+- **Original source files are retained.** The shipped raw layer contains 1,260,653 non-empty cells read from the source spreadsheets, each with the type the file stores (number, text or Excel error value), and every cell of an interpreted sheet has a recorded role (value, label, title, residue). See [cell preservation](docs/methods/lossless-storage.md).
 - **Any year, any table.** Transaction tables, domestic and import matrices, make and use matrices, technical coefficients and Leontief inverses (as published, or computed), and the 2018 supply and use tables with the Eurostat transformations to a symmetric table (models A to D).
 - **Time series from a concordance.** A cross-year concordance of 310 content units gives, for any combination of benchmark years, the finest common groups implied by the draft concordance under the strict rule; io-ph then produces harmonized transaction tables, coefficients, inverses and panels for every year of the series.
 - **Several ways in.** Python package, command line (`io-ph`), REST API and MCP server; exports to CSV, JSON, Parquet and Excel.
@@ -23,7 +23,7 @@ Philippine input-output and supply-use tables from the Philippine Statistics Aut
 | 2012 | 65 | transactions, coefficients | million pesos |
 | 2018 | 240, 80, 16 | transactions, coefficients, inverse; supply and use tables at 240 | million pesos |
 
-47 published tables, 1,033,243 values. The list of source files with checksums is in [`docs/data/sources.md`](docs/data/sources.md).
+47 published tables, 1,033,245 values. The list of source files with checksums is in [`docs/data/sources.md`](docs/data/sources.md).
 
 ## Quick start
 
@@ -36,17 +36,19 @@ io-ph info
 Optional: `python -m pip install -e ".[excel]"` for XLSX exports, or `python -m pip install -e ".[build]"` before running `io-ph build`. REST, MCP, tests and plotting are separate extras.
 
 ```bash
-io-ph get 2018 transactions -o tt2018.xlsx                 # published table
-io-ph get 2018 inverse -o l2018.csv                        # computed Leontief inverse
-io-ph get 2006 inverse --source published -o l2006.csv     # as PSA printed it
-io-ph get 2018 sut-io --model D -o d2018.csv               # supply and use -> industry by industry
+io-ph get 2018 transactions -o tt2018.csv                  # published table
+io-ph --missing zero get 2018 inverse -o l2018.csv                        # computed Leontief inverse
+io-ph --missing zero get 2006 inverse --source published -o l2006.csv     # as PSA printed it
+io-ph --missing zero get 2018 sut-io --model D -o d2018.csv               # supply and use -> industry by industry
 io-ph frontier                                             # what each series length allows
-io-ph series 1994,2000,2006,2018 --rule tolerant -o out/series
+io-ph --missing zero series 1994,2000,2006,2018 --rule tolerant -o out/series
 ```
+
+Excel output needs the `excel` extra (or the `build` extra) installed first: `io-ph get 2018 transactions -o tt2018.xlsx`.
 
 ```python
 import io_ph
-db = io_ph.open()
+db = io_ph.open(missing="zero")
 t = db.transactions(2018)                 # Table: t.Z, t.F, t.W, t.x, t.meta["warnings"]
 l = db.inverse(2006)                      # computed from the 2006 transaction table
 d = db.sut(2018).to_io("D")               # reproduces PSA's intermediate block to numerical precision
@@ -80,7 +82,7 @@ Run `io-ph issues --full`. The most important issues:
 - **2000**: the 60-sector table conflicts with the 2000 classification file in six private-services groups.
 - **The concordance is a draft** built from sector names; placements that are assumptions are marked in `concordance/units.csv`.
 
-The bundled build report records 43 passes and three documented exceptions across 46 checks (`io-ph checks --failed`). A new build stops on unexplained failures and stages results before replacing the processed store. GitHub Actions tests both the bundled and rebuilt data. The bundled store and generated data pages were not regenerated during the integrity revision.
+The bundled build report records 43 passes and three documented exceptions across 46 checks (`io-ph checks --failed`). A new build stops on unexplained failures and stages results before replacing the processed store. GitHub Actions tests both the bundled and rebuilt data. The bundled store includes the independent-reader fidelity correction. Issue prose is updated on access for compatibility until the next rebuild; CI verifies the rebuilt data.
 
 **Cross-year caution:** monetary values are nominal, not inflation-adjusted. Some historical tables are commodity-by-commodity, 2018 is industry-by-industry, and the basis of some intervening tables is not stated. Sector-name harmonization alone does not make their accounting concepts identical. Use benchmark-year comparisons rather than treating these as a continuous annual series.
 
@@ -105,4 +107,8 @@ Start at [`docs/README.md`](docs/README.md). Build the documentation locally wit
 
 The tables are published by the Philippine Statistics Authority (and, for 1990 to 2000, by the agencies before it: the National Statistical Coordination Board and the National Statistics Office). Cite PSA as the source of the data. Check PSA's terms of use before redistributing the files in `data/raw/psa`.
 
-No public licence for io-ph code or documentation has been selected. See [NOTICE.md](NOTICE.md). Do not redistribute the repository or its data until the relevant permissions are established.
+This repository is publicly accessible, but no public licence for io-ph code or documentation has been selected. See [NOTICE.md](NOTICE.md). Public access does not establish permission to redistribute the original or derived data.
+
+### Numerical missing-value policy
+
+The default Python and CLI numerical policy preserves missing values. The analytical examples above explicitly use `missing="zero"` (CLI `--missing zero`) for the published blank/dash convention. Excel errors and other text are not zero-filled. See [the Python guide](docs/guide/python.md#missing-values-and-explicit-zero-policy).

@@ -12,8 +12,8 @@ The output is deliberately plain:
   in the order printed. ``role`` is ``sector`` for the first ``n_sector_rows`` items and
   ``other`` for the rest (totals, final demand, primary inputs, indicators).
 * ``values``           one record per non-empty cell at a (row item, column item) crossing. A
-  number goes to ``value``; text in a number position (for example "-") goes to
-  ``value_text`` so that nothing is silently turned into zero.
+  number goes to ``value``; non-separator text in a number position goes to ``value_text``. A single dash
+  remains a raw separator and is restored at item crossings by Database.table.
 * ``cell_roles``       one record per non-empty cell of the sheet, saying how it was used:
   ``value``, ``row_item``, ``col_item``, ``title`` (above the header), ``corner`` (header
   labels at the top left), ``separator`` (lines of dashes or equal signs from the Lotus
@@ -21,6 +21,14 @@ The output is deliberately plain:
 
 A cell is never dropped: if it is not a value or a label it becomes ``residue``, and the
 residue is visible in the store and in the issue register.
+
+Where the cells come from
+-------------------------
+The sheet is read as a grid of the cells of the raw layer (``raw.sheet_grid``): numbers as
+floats, everything else as its stored text, empty cells as ``None``. The grid has no column
+types, so a code printed as the text "001" is read as "001", and the text "NA" is read as
+"NA" rather than as a missing value. During the build the grid is made from the raw layer
+itself, so a value can only be a cell that the raw layer holds.
 """
 from __future__ import annotations
 
@@ -31,6 +39,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .raw import read_sheet_grid
 from .specs import TableSpec
 
 #: Cells made only of separator characters (=, -, |, spaces): drawing lines of old sheets.
@@ -72,14 +81,16 @@ class Parsed:
 def parse_table(spec: TableSpec, raw_root: Path, sheet_cache: dict | None = None) -> Parsed:
     """Interpret one table according to its specification.
 
-    ``sheet_cache`` lets the caller reuse a sheet that was already read (the 2018 supply and
-    use tables share one workbook).
+    ``sheet_cache`` maps ``(path, sheet)`` to a grid made by ``raw.sheet_grid``. The build
+    fills it from the raw layer, so the table is interpreted from exactly the stored cells
+    (and the 2018 supply and use tables, which share one workbook, are read once). Without a
+    cached grid, the sheet is read from the file with the same reader as the raw layer.
     """
     key = (spec.path, spec.sheet)
     if sheet_cache is not None and key in sheet_cache:
         df = sheet_cache[key]
     else:
-        df = pd.read_excel(raw_root / spec.path, sheet_name=spec.sheet, header=None, engine="calamine")
+        df = read_sheet_grid(raw_root / spec.path, spec.sheet)
         if sheet_cache is not None:
             sheet_cache[key] = df
     nr, nc = df.shape

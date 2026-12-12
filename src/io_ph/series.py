@@ -90,13 +90,13 @@ class TimeSeries:
         # Final demand: component columns mapped to the standard list, with the sign that
         # makes imports positive.
         Fc = cols[(cols.role != "sector") & (cols.item_role == "component") & cols.series_concept.isin(SERIES_FINAL_DEMAND)]
-        Fnat = t.data.loc[t.sector_rows["key"].values, Fc["key"].values].fillna(0.0)
+        Fnat = t.numeric(t.sector_rows["key"].values, Fc["key"].values)
         Fstd = pd.DataFrame(0.0, index=range(len(Fnat)), columns=SERIES_FINAL_DEMAND)
         for (_, c), colvals in zip(Fc.iterrows(), Fnat.T.values):
             Fstd[c["series_concept"]] += colvals * c["sign"]
         # Value added: component rows mapped to the standard list.
         Wr = rows[(rows.role != "sector") & (rows.item_role == "component") & rows.series_concept.isin(SERIES_VALUE_ADDED)]
-        Wnat = t.data.loc[Wr["key"].values, t.sector_cols["key"].values].fillna(0.0)
+        Wnat = t.numeric(Wr["key"].values, t.sector_cols["key"].values)
         Wstd = pd.DataFrame(0.0, index=SERIES_VALUE_ADDED, columns=range(Wnat.shape[1]))
         for (_, r), rowvals in zip(Wr.iterrows(), Wnat.values):
             Wstd.loc[r["series_concept"]] += rowvals * r["sign"]
@@ -104,7 +104,11 @@ class TimeSeries:
         # meaningful output vector; remember that so coefficients refuse to compute instead
         # of returning numbers that look valid.
         to, ti = t.col_by_concept("total_output"), t.row_by_concept("total_input")
-        output_missing = all(v is None or float(v.fillna(0).abs().sum()) == 0.0 for v in (to, ti))
+        output_missing = not np.isfinite(t.x.to_numpy()).all() or (
+            year == 1990 and all(v is None or not v.dropna().ne(0).any() for v in (to, ti)))
+        for name, block in {"Z": Z, "final demand": Fnat, "value added": Wnat}.items():
+            if not np.isfinite(np.asarray(block, dtype=float)).all():
+                raise ValueError(f'{year} {name} contains missing or invalid values; inspect source cells or explicitly choose missing="zero" for blanks/dashes')
         imports = Fstd.pop("imports").values
         Zs = S @ Z @ S.T * f
         Fs = pd.DataFrame(S @ Fstd.values * f, columns=list(Fstd.columns))
@@ -116,7 +120,7 @@ class TimeSeries:
                 "years": self.years, "rule": self.rule, "source_table": t.meta["table_id"],
                 "warnings": list(t.meta.get("warnings", [])), "output_missing": output_missing,
                 "stated_basis": t.meta.get("stated_basis", ""), "row_axis": t.meta.get("row_axis", ""),
-                "col_axis": t.meta.get("col_axis", ""), "price_adjusted": False}
+                "col_axis": t.meta.get("col_axis", ""), "price_adjusted": False, "missing_policy": t.meta.get("missing_policy", "preserve")}
         if self.rule == "tolerant":
             meta["warnings"].append("Tolerant grouping ignores selected content links; the size of misclassification is not estimated.")
         if output_missing:

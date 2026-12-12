@@ -13,8 +13,13 @@ jobs:
       fail-fast: true
       matrix:
         python-version: ['3.10', '3.12']
+    env:
+      IO_PH_BASELINE_SHA: 972a9ca3e3d537df4ca9e4bf92892d5270d1de4e
+      OPENBLAS_NUM_THREADS: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}

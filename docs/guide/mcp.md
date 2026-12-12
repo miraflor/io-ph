@@ -6,8 +6,8 @@ io-ph includes a server for the Model Context Protocol (MCP), the protocol AI as
 
 ```bash
 pip install -e '.[mcp]'
-io-ph serve-mcp                          # standard input/output (for desktop assistants)
-io-ph serve-mcp --transport streamable-http
+io-ph --missing zero serve-mcp                          # standard input/output (for desktop assistants)
+io-ph --missing zero serve-mcp --transport streamable-http
 ```
 
 The module works with version 2 of the `mcp` package (`MCPServer`) and falls back to version 1 (`FastMCP`).
@@ -19,12 +19,12 @@ For clients that read a JSON list of servers:
 ```json
 {
   "mcpServers": {
-    "io-ph": {"command": "io-ph", "args": ["serve-mcp"]}
+    "io-ph": {"command": "io-ph", "args": ["--missing", "zero", "serve-mcp"]}
   }
 }
 ```
 
-If the `io-ph` command is not on the client's path, give the full path of the Python executable and use `["-m", "io_ph.cli", "serve-mcp"]` as arguments, with the repository as working folder.
+If the `io-ph` command is not on the client's path, give the full path of the Python executable and use `["-m", "io_ph.cli", "--missing", "zero", "serve-mcp"]` as arguments, with the repository as working folder.
 
 ## Tools
 

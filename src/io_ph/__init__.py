@@ -11,7 +11,7 @@ The package has three layers, each documented in its own module:
 Quick start::
 
     import io_ph
-    db = io_ph.open()
+    db = io_ph.open(missing="zero")
     db.transactions(2018)                    # published 240 x 240 transaction table
     db.inverse(2006)                         # Leontief inverse computed from 2006
     db.sut(2018).to_io("D")                  # supply and use -> industry x industry

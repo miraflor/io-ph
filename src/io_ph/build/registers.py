@@ -10,6 +10,11 @@
 
 Why within-year parents matter: they let a user collapse a year to its own coarser published
 level and check the result against the published coarser table (see ``checks.py``).
+
+The classification files are read with the same reader as the raw layer
+(``raw.read_sheet_grid``), so their codes keep the form in which they are stored (the
+1994 code "001" stays "001"). Codes are compared by their integer value (``_num``), so the
+form does not change which parent or name a sector gets.
 """
 from __future__ import annotations
 
@@ -19,6 +24,7 @@ from pathlib import Path
 import pandas as pd
 
 from .parse import Parsed, text_of
+from .raw import read_sheet_grid
 from .specs import KINDS, TableSpec
 
 
@@ -93,7 +99,7 @@ def read_tree(path: Path, first_row: int, levels: list[tuple[int, int, int]]) ->
     print a parent code only on the first line of its block (merged cells), so the last
     seen parent is carried down until a new one appears.
     """
-    df = pd.read_excel(path, sheet_name=0, header=None, engine="calamine")
+    df = read_sheet_grid(path, 0)
     cur = {lev: ("", "") for lev, _, _ in levels}
     out = []
     finest = levels[-1]
@@ -117,20 +123,20 @@ def _num(code: str):
 
 
 def _names_1990(raw_root: Path) -> dict[int, str]:
-    df = pd.read_excel(raw_root / "1990/177-DESC.xls", header=None, engine="calamine")
+    df = read_sheet_grid(raw_root / "1990/177-DESC.xls", 0)
     return {int(text_of(df.iat[i, 1])): text_of(df.iat[i, 3])
             for i in range(df.shape[0]) if re.fullmatch(r"\d{1,3}", text_of(df.iat[i, 1]))}
 
 
 def _names_1994_59(raw_root: Path) -> dict[int, str]:
-    df = pd.read_excel(raw_root / "1994/59/59-DESC.xls", header=None, engine="calamine")
+    df = read_sheet_grid(raw_root / "1994/59/59-DESC.xls", 0)
     return {int(text_of(df.iat[i, 0])): text_of(df.iat[i, 1])
             for i in range(df.shape[0]) if re.fullmatch(r"\d{1,3}", text_of(df.iat[i, 0]))}
 
 
 def _psic_1994(raw_root: Path) -> dict[int, str]:
     """1977 PSIC codes of each 1994 commodity, as "code description" joined by "; "."""
-    df = pd.read_excel(raw_root / "1994/229/IO-PSIC.xls", header=None, engine="calamine")
+    df = read_sheet_grid(raw_root / "1994/229/IO-PSIC.xls", 0)
     out, cur = {}, None
     for i in range(2, df.shape[0]):
         k = text_of(df.iat[i, 0])

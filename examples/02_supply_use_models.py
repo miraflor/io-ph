@@ -6,7 +6,7 @@ import numpy as np
 
 import io_ph
 
-db = io_ph.open()
+db = io_ph.open(missing="zero")
 s = db.sut(2018)
 pub = db.transactions(2018)
 

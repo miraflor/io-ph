@@ -6,7 +6,7 @@ import pandas as pd
 
 import io_ph
 
-db = io_ph.open()
+db = io_ph.open(missing="zero")
 
 # What each series length allows.
 c = db.combinations()

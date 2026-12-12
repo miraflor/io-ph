@@ -1,6 +1,6 @@
 """REST API over the store (FastAPI).
 
-Run it with ``io-ph serve-api`` and open ``http://127.0.0.1:8000/docs`` for the interactive
+Run it with ``io-ph --missing zero serve-api`` and open ``http://127.0.0.1:8000/docs`` for the interactive
 documentation that FastAPI generates from the signatures below.
 
 Every endpoint that returns a table accepts ``format=json`` (default) or ``format=csv``.
@@ -35,12 +35,12 @@ from .export import _clean, table_to_csv_text, table_to_dict
 from .store import Database
 
 
-def create_app(store: str | None = None):
+def create_app(store: str | None = None, *, missing: str = "preserve"):
     """Create the FastAPI application bound to one store."""
     from fastapi import FastAPI, HTTPException, Query
     from fastapi.responses import JSONResponse, PlainTextResponse
 
-    db = Database(store)
+    db = Database(store, missing=missing)
     app = FastAPI(title="io-ph", version="0.1.0",
                   description="Philippine input-output and supply-use tables (PSA): year tables, coefficients, "
                               "Leontief inverses, supply and use transformations, and stitched time series.")

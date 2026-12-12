@@ -13,11 +13,11 @@ Examples
     io-ph tables --year 2018                      # published tables of 2018
     io-ph get 2018 transactions -o tt2018.xlsx    # one table, Excel
     io-ph get 2006 inverse --source published     # as PSA printed it
-    io-ph get 2018 sut-io --model D -o d.csv      # supply and use -> model D
+    io-ph --missing zero get 2018 sut-io --model D -o d.csv      # supply and use -> model D
     io-ph frontier                                # longest and most detailed series
     io-ph groups 1994,2000,2006,2018 --rule tolerant
-    io-ph series 1994,2000,2006,2018 --rule tolerant -o out/series   # everything, one folder
-    io-ph panel 1994,2000,2006,2018 total_output  # one measure, groups by years
+    io-ph --missing zero series 1994,2000,2006,2018 --rule tolerant -o out/series   # everything, one folder
+    io-ph --missing zero panel 1994,2000,2006,2018 total_output  # one measure, groups by years
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def _db(ctx):
     """Open the store once per command (path from --store or the default location)."""
     from .store import Database
     if ctx.obj.get("db") is None:
-        ctx.obj["db"] = Database(ctx.obj.get("store"))
+        ctx.obj["db"] = Database(ctx.obj.get("store"), missing=ctx.obj["missing"])
     return ctx.obj["db"]
 
 
@@ -85,15 +85,18 @@ rule_opt = click.option("--rule", type=click.Choice(["strict", "tolerant"]), def
 @click.group(context_settings={"help_option_names": ["-h", "--help"]})
 @click.option("--store", type=click.Path(file_okay=False), default=None, envvar="IO_PH_STORE",
               help="Folder of the parquet store (default: data/processed).")
+@click.option("--missing", type=click.Choice(["preserve", "zero"]), default="preserve", show_default=True,
+              help="Numeric policy: zero assumes published blanks/dashes are structural zeros; errors stay missing.")
 @click.version_option(package_name="io-ph")
 @click.pass_context
-def main(ctx, store):
+def main(ctx, store, missing):
     """io-ph: Philippine input-output and supply-use tables (PSA).
 
     Build the store once with `io-ph build`, then query years, tables and time series.
     """
     ctx.ensure_object(dict)
     ctx.obj["store"] = store
+    ctx.obj["missing"] = missing
 
 
 # ---------------------------------------------------------------------------
@@ -300,7 +303,7 @@ def series(ctx, years, rule, kinds, fmt, output):
 @out_opt
 @click.pass_context
 def series_table(ctx, years, year, kind, rule, layout, fmt, output):
-    """One year of a stitched series, e.g. `io-ph series-table 1994,2006,2018 2006 inverse`."""
+    """One year of a stitched series, e.g. `io-ph --missing zero series-table 1994,2006,2018 2006 inverse`."""
     ts = _db(ctx).series(_years(years), rule)
     t = {"transactions": ts.transactions, "coefficients": ts.coefficients, "inverse": ts.inverse}[kind](year)
     _emit_table(t, output, fmt, layout)
@@ -390,7 +393,7 @@ def serve_api(ctx, host, port):
     """Run the REST API (needs the 'api' extra: pip install -e '.[api]')."""
     import uvicorn
     from .api import create_app
-    uvicorn.run(create_app(ctx.obj.get("store")), host=host, port=port)
+    uvicorn.run(create_app(ctx.obj.get("store"), missing=ctx.obj["missing"]), host=host, port=port)
 
 
 @main.command("serve-mcp")
@@ -399,7 +402,7 @@ def serve_api(ctx, host, port):
 def serve_mcp(ctx, transport):
     """Run the MCP server (needs the 'mcp' extra: pip install -e '.[mcp]')."""
     from .mcp_server import create_server
-    create_server(ctx.obj.get("store")).run(transport=transport)
+    create_server(ctx.obj.get("store"), missing=ctx.obj["missing"]).run(transport=transport)
 
 
 if __name__ == "__main__":  # pragma: no cover

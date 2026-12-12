@@ -1,11 +1,11 @@
 """MCP server: lets an AI assistant query the store through the Model Context Protocol.
 
-Run it with ``io-ph serve-mcp`` (standard input/output transport, the usual choice for
-desktop assistants) or ``io-ph serve-mcp --transport streamable-http``.
+Run it with ``io-ph --missing zero serve-mcp`` (standard input/output transport, the usual choice for
+desktop assistants) or ``io-ph --missing zero serve-mcp --transport streamable-http``.
 
 Example client configuration (for clients that read a JSON list of servers)::
 
-    {"mcpServers": {"io-ph": {"command": "io-ph", "args": ["serve-mcp"]}}}
+    {"mcpServers": {"io-ph": {"command": "io-ph", "args": ["--missing", "zero", "serve-mcp"]}}}
 
 Design choices
 --------------
@@ -69,9 +69,9 @@ def _table_csv(t, rows, cols, max_cells) -> str:
     return head + warn + d.to_csv()
 
 
-def create_server(store: str | None = None):
+def create_server(store: str | None = None, *, missing: str = "preserve"):
     """Create the MCP server with its tools."""
-    db = Database(store)
+    db = Database(store, missing=missing)
     server = _server_class()("io-ph", instructions=INSTRUCTIONS)
 
     @server.tool()

@@ -29,7 +29,7 @@ Some useful choices:
 ## What a series contains
 
 ```bash
-io-ph series 1994,2000,2006,2018 --rule tolerant -o out/series
+io-ph --missing zero series 1994,2000,2006,2018 --rule tolerant -o out/series
 ```
 
 | File | Content |
@@ -93,7 +93,7 @@ A consistent group is a statement about classification, not about values. Before
 ## Panels
 
 ```bash
-io-ph panel 1994,2000,2006,2018 value_added_total --rule tolerant -o va.csv
+io-ph --missing zero panel 1994,2000,2006,2018 value_added_total --rule tolerant -o va.csv
 ```
 
 Measures: `total_output`, `intermediate_demand_total`, `final_demand_gross`, `household_consumption`, `government_consumption`, `gfcf`, `inventories_valuables`, `exports`, `imports`, `compensation`, `gos`, `net_taxes`, `value_added_total`, `intermediate_inputs_total`, `total_input`. All in million pesos at current prices: the PSA tables are not deflated, so growth in a panel mixes volume and price changes.
