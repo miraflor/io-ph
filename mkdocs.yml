@@ -1,0 +1,45 @@
+site_name: io-ph
+site_description: Philippine input-output and supply-use tables
+site_url: https://miraflor.github.io/io-ph/
+repo_url: https://github.com/miraflor/io-ph
+repo_name: miraflor/io-ph
+edit_uri: edit/main/docs/
+theme:
+  name: mkdocs
+  navigation_depth: 3
+markdown_extensions:
+  - tables
+  - fenced_code
+  - toc:
+      permalink: true
+nav:
+  - Home: README.md
+  - Guides:
+      - Getting started: guide/getting-started.md
+      - Python: guide/python.md
+      - CLI: guide/cli.md
+      - Time series: guide/time-series.md
+      - REST API: guide/rest-api.md
+      - MCP: guide/mcp.md
+      - Editing the concordance: guide/editing-the-concordance.md
+  - Methods:
+      - Cell preservation: methods/lossless-storage.md
+      - Input-output arithmetic: methods/io-arithmetic.md
+      - Supply-use transformations: methods/sut-to-io.md
+      - Harmonization: methods/harmonization.md
+  - Data:
+      - Sources: data/sources.md
+      - Tables: data/tables.md
+      - Issues: data/issues.md
+      - Checks: data/checks.md
+      - Year combinations: data/combinations.md
+  - Reports:
+      - Data fields: reports/01-data-fields-online.md
+      - PSA files assessment: reports/02-psa-files-assessment.md
+      - Time-series frontier: reports/03-time-series-frontier.md
+      - Integrity review: reports/04-integrity-review.md
+  - Reference:
+      - Data model: reference/data-model.md
+      - CLI reference: reference/cli.md
+      - Vocabulary: reference/vocabulary.md
+      - Development: development.md

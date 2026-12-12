@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+/build/
+dist/
+out/
+.venv/
+# data/processed is committed on purpose: it is small (about 11 MB) and lets users start
+# without running the build. Rebuild it with `io-ph build`.
+/site/
+.env
+.env.*
+!.env.example
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/

@@ -1,0 +1,8 @@
+* text=auto
+/data/** -text
+/concordance/** -text
+*.parquet binary
+*.xls binary
+*.xlsx binary
+*.pdf binary
+*.png binary
